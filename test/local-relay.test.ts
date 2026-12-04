@@ -38,7 +38,7 @@ test("looks up an exact event ID and returns undefined for no match or a request
   expect(await backend.event(note.id)).toBeUndefined();
   expect(request).toHaveBeenCalledWith(
     urls,
-    { ids: [note.id], limit: 1 },
+    [{ ids: [note.id], limit: 1 }],
     expect.objectContaining({ timeout: expect.any(Number) }),
   );
 });
@@ -58,7 +58,7 @@ test("returns the newest event that matches the requested address", async () => 
   );
   expect(request).toHaveBeenCalledWith(
     urls,
-    { kinds: [30000], authors: [note.pubkey], "#d": ["friends"], limit: 1 },
+    [{ kinds: [30000], authors: [note.pubkey], "#d": ["friends"], limit: 1 }],
     expect.objectContaining({ timeout: expect.any(Number) }),
   );
 });
@@ -73,6 +73,34 @@ test("breaks replaceable event timestamp ties by lowest ID", async () => {
   );
 });
 
+test("keeps replaceable lookups pending for later relay results and shares duplicates", async () => {
+  const events = new Subject<typeof note>();
+  const started = Promise.withResolvers<void>();
+  const profile = { ...note, kind: 0 };
+  const newest = { ...newerNote, kind: 0 };
+  const request = spyOn(RelayPool.prototype, "request").mockImplementation(
+    () => {
+      started.resolve();
+      return events;
+    },
+  );
+  const backend = new LocalRelay(urls);
+  const lookup = backend.replaceable(0, note.pubkey);
+  const settled = mock();
+  void lookup.then(settled);
+  await started.promise;
+
+  events.next(profile);
+  await Promise.resolve();
+  expect(settled).not.toHaveBeenCalled();
+  expect(backend.replaceable(0, note.pubkey)).toBe(lookup);
+
+  events.next(newest);
+  events.complete();
+  expect(await lookup).toEqual(newest);
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
 test("returns undefined for missing replaceable events and skips invalid addresses", async () => {
   const request = spyOn(RelayPool.prototype, "request").mockReturnValue(EMPTY);
   const backend = new LocalRelay(urls);
@@ -81,6 +109,54 @@ test("returns undefined for missing replaceable events and skips invalid address
   expect(await backend.replaceable(1, note.pubkey)).toBeUndefined();
   expect(await backend.replaceable(30000, note.pubkey)).toBeUndefined();
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+test("returns exact hits before the batch ends and shares in-flight duplicates", async () => {
+  const events = new Subject<typeof note>();
+  const started = Promise.withResolvers<void>();
+  const request = spyOn(RelayPool.prototype, "request")
+    .mockImplementationOnce(() => {
+      started.resolve();
+      return events;
+    })
+    .mockReturnValue(of(note));
+  const backend = new LocalRelay(urls);
+
+  const hit = backend.event(note.id);
+  const missing = backend.event(newerNote.id);
+  await started.promise;
+  expect(backend.event(note.id)).toBe(hit);
+
+  events.next(note);
+  expect(await hit).toEqual(note);
+  expect(backend.event(note.id)).toBe(hit);
+  expect(request).toHaveBeenCalledTimes(1);
+
+  events.error(new Error("relay disconnected"));
+  expect(await missing).toBeUndefined();
+  expect(await backend.event(note.id)).toEqual(note);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test("releases a slot for queued batches when a request fails", async () => {
+  const stalled = new Subject<typeof note>();
+  const request = spyOn(RelayPool.prototype, "request")
+    .mockReturnValueOnce(stalled)
+    .mockReturnValueOnce(stalled)
+    .mockReturnValueOnce(stalled)
+    .mockReturnValueOnce(stalled)
+    .mockReturnValueOnce(EMPTY);
+  const backend = new LocalRelay(urls);
+  const lookups = Array.from({ length: 64 * 5 }, (_, index) =>
+    backend.event(index.toString(16).padStart(64, "0")),
+  );
+  expect(request).toHaveBeenCalledTimes(4);
+  stalled.error(new Error("relay disconnected"));
+
+  expect(
+    (await Promise.all(lookups)).every((result) => result === undefined),
+  ).toBe(true);
+  expect(request).toHaveBeenCalledTimes(5);
 });
 
 test("tries the next relay when COUNT errors or completes without a result", async () => {

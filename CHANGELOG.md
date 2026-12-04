@@ -1,5 +1,13 @@
 # window.nostrdb.js
 
+## Unreleased
+
+### Patch Changes
+
+- Update `applesauce-relay` to 7.2 and `nostr-idb` to 6.0.1. Existing IndexedDB data remains readable.
+- Remove `applesauce-loaders` while keeping local-relay lookups batched. The local-relay backend batches event IDs and replaceable lookups, shares duplicate requests, and caps concurrent batches. Direct runtime dependencies dropped from four to three.
+- Fix `replaceable()` to return the newest matching event across configured relays, even if an older result arrives first.
+
 ## 0.6.0
 
 ### Major Changes

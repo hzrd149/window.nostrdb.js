@@ -49,6 +49,10 @@ export class RoutingBackend implements IWindowNostrDBPolyfill {
       const localRelayUrls = [...this.localRelayUrls];
       const configVersion = this.configVersion;
       const { LocalRelay } = await import("./local-relay.js");
+      // Concurrent first lookups must share the same backend and batching queue.
+      if (configVersion === this.configVersion && this.localBackend) {
+        return this.localBackend;
+      }
       const localBackend = new LocalRelay(localRelayUrls);
       if (configVersion === this.configVersion) {
         this.localBackend = localBackend;

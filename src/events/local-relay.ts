@@ -1,15 +1,8 @@
 import { onlyEvents, RelayPool } from "applesauce-relay";
 import type { Filter, NostrEvent } from "nostr-idb";
-import {
-  catchError,
-  EMPTY,
-  filter,
-  firstValueFrom,
-  lastValueFrom,
-  reduce,
-  toArray,
-} from "rxjs";
+import { catchError, EMPTY, lastValueFrom, toArray } from "rxjs";
 import type { IWindowNostrDB } from "../interface.js";
+import { RelayLookups } from "./relay-lookups.js";
 
 const LOOKUP_TIMEOUT_MS = 10_000;
 // Disable early completion after the first EOSE; the pool still settles each relay.
@@ -18,11 +11,18 @@ const waitForRelays = () => EMPTY;
 export class LocalRelay implements IWindowNostrDB {
   private pool: RelayPool;
   private urls: string[];
+  private lookups: RelayLookups;
   private relayInfoCache: Map<string, { supported_nips: number[] }> = new Map();
 
   constructor(urls: string[]) {
     this.pool = new RelayPool();
     this.urls = urls;
+    this.lookups = new RelayLookups((filters) =>
+      this.pool.request(this.urls, filters, {
+        timeout: LOOKUP_TIMEOUT_MS,
+        complete: waitForRelays,
+      }),
+    );
   }
 
   /** Check if filters contain search queries */
@@ -64,62 +64,17 @@ export class LocalRelay implements IWindowNostrDB {
   }
 
   /** Get a single event by its ID */
-  async event(id: string): Promise<NostrEvent | undefined> {
-    return firstValueFrom(
-      this.pool
-        .request(
-          this.urls,
-          { ids: [id], limit: 1 },
-          { timeout: LOOKUP_TIMEOUT_MS, complete: waitForRelays },
-        )
-        .pipe(
-          filter((event) => event.id === id),
-          catchError(() => EMPTY),
-        ),
-      { defaultValue: undefined },
-    );
+  event(id: string): Promise<NostrEvent | undefined> {
+    return this.lookups.event(id);
   }
 
   /** Get the latest replaceable event for a given kind, author, and optional identifier */
-  async replaceable(
+  replaceable(
     kind: number,
     pubkey: string,
     identifier?: string,
   ): Promise<NostrEvent | undefined> {
-    const addressable = kind >= 30_000 && kind < 40_000;
-    const replaceable =
-      kind === 0 || kind === 3 || (kind >= 10_000 && kind < 20_000);
-    if (!replaceable && (!addressable || identifier === undefined)) return;
-
-    const request: Filter = { kinds: [kind], authors: [pubkey], limit: 1 };
-    if (addressable && identifier !== undefined) request["#d"] = [identifier];
-
-    return lastValueFrom(
-      this.pool
-        .request(this.urls, request, {
-          timeout: LOOKUP_TIMEOUT_MS,
-          complete: waitForRelays,
-        })
-        .pipe(
-          filter((event) => {
-            if (event.kind !== kind || event.pubkey !== pubkey) return false;
-            if (!addressable) return true;
-            const d = event.tags.find(([name]) => name === "d")?.[1] ?? "";
-            return d === identifier;
-          }),
-          catchError(() => EMPTY),
-          reduce((latest: NostrEvent | undefined, event: NostrEvent) => {
-            if (
-              !latest ||
-              event.created_at > latest.created_at ||
-              (event.created_at === latest.created_at && event.id < latest.id)
-            ) {
-              return event;
-            }
-            return latest;
-          }, undefined),
-        ),
-    );
+    return this.lookups.replaceable(kind, pubkey, identifier);
   }
 
   /** Count events matching the given filters - try relays one at a time */
