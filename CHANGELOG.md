@@ -1,5 +1,12 @@
 # window.nostrdb.js
 
+## 0.8.0
+
+### Minor Changes
+
+- Add optional `reconcile()` to compare the local database with a remote NIP-77 relay without downloading event bodies. Supports IndexedDB and NIP-77 local relays.
+- Expose optional `getSyncPairs()` for applications that use their own negentropy client with IndexedDB. Check `supports()` for `"reconcile"` or `"sync-pairs"` before use.
+
 ## 0.7.1
 
 ### Patch Changes
