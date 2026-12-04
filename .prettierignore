@@ -1,0 +1,2 @@
+# Keep the pinned upstream specification byte-for-byte reproducible.
+spec/NIP-DB.md

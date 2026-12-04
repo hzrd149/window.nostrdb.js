@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "applesauce-relay": "^7.2.0",
-    "nostr-idb": "^6.0.1",
+    "nostr-idb": "^6.1.0",
     "rxjs": "^7.8.2"
   },
   "devDependencies": {

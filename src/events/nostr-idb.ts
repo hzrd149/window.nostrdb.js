@@ -37,7 +37,20 @@ export class NostrIDBWrapper implements IWindowNostrDB {
 
   async supports(): Promise<string[]> {
     const raw = await this.backend.supports();
-    return raw.filter((f): f is string => f === "search");
+    return [...raw.filter((f) => f === "search"), "sync-pairs", "reconcile"];
+  }
+
+  getSyncPairs(filters: Filter | Filter[]) {
+    return this.backend.syncPairs(filters);
+  }
+
+  async reconcile(url: string, filter: Filter, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    if (filter.search)
+      throw new Error("IndexedDB does not support search reconciliation");
+    const pairs = await this.getSyncPairs(filter);
+    const { comparePairs } = await import("./reconciliation.js");
+    return comparePairs(url, filter, pairs, signal);
   }
 
   async query(filters: Filter | Filter[]): Promise<NostrEvent[]> {

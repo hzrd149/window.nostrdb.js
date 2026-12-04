@@ -1,9 +1,7 @@
 import type { Filter, NostrEvent } from "nostr-idb";
-import type {
-  IWindowNostrDB,
-  IWindowNostrDBPolyfill,
-  NostrDBConfig,
-} from "../interface.js";
+import type { LocalRelay } from "./local-relay.js";
+import type { NostrIDBWrapper } from "./nostr-idb.js";
+import type { IWindowNostrDBPolyfill, NostrDBConfig } from "../interface.js";
 
 const AVAILABILITY_TTL_MS = 60_000;
 const AVAILABILITY_TIMEOUT_MS = 1_500;
@@ -16,8 +14,8 @@ const AVAILABILITY_TIMEOUT_MS = 1_500;
  */
 export class RoutingBackend implements IWindowNostrDBPolyfill {
   private localRelayUrls: string[];
-  private idbBackend: IWindowNostrDB | null = null;
-  private localBackend: IWindowNostrDB | null = null;
+  private idbBackend: NostrIDBWrapper | null = null;
+  private localBackend: LocalRelay | null = null;
   private availability: { ok: boolean; checkedAt: number } | null = null;
   private probeInFlight: Promise<boolean> | null = null;
   private configVersion = 0;
@@ -36,7 +34,7 @@ export class RoutingBackend implements IWindowNostrDBPolyfill {
     this.configVersion += 1;
   }
 
-  private async getIdb(): Promise<IWindowNostrDB> {
+  private async getIdb(): Promise<NostrIDBWrapper> {
     if (!this.idbBackend) {
       const { NostrIDBWrapper } = await import("./nostr-idb.js");
       this.idbBackend = new NostrIDBWrapper();
@@ -44,7 +42,7 @@ export class RoutingBackend implements IWindowNostrDBPolyfill {
     return this.idbBackend;
   }
 
-  private async getLocal(): Promise<IWindowNostrDB> {
+  private async getLocal(): Promise<LocalRelay> {
     if (!this.localBackend) {
       const localRelayUrls = [...this.localRelayUrls];
       const configVersion = this.configVersion;
@@ -110,7 +108,7 @@ export class RoutingBackend implements IWindowNostrDBPolyfill {
     return this.probeInFlight;
   }
 
-  private async pickBackend(): Promise<IWindowNostrDB> {
+  private async pickBackend() {
     if (this.localRelayUrls.length === 0) return await this.getIdb();
     if (!this.isFresh()) await this.probeAvailability();
     return this.availability?.ok ? await this.getLocal() : await this.getIdb();
@@ -138,6 +136,18 @@ export class RoutingBackend implements IWindowNostrDBPolyfill {
 
   async supports(): Promise<string[]> {
     return (await this.pickBackend()).supports();
+  }
+
+  async getSyncPairs(filters: Filter | Filter[]) {
+    const backend = await this.pickBackend();
+    if (!("getSyncPairs" in backend))
+      throw new Error("Local relays do not expose timestamped sync pairs");
+    return backend.getSyncPairs(filters);
+  }
+
+  async reconcile(url: string, filter: Filter, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    return (await this.pickBackend()).reconcile(url, filter, signal);
   }
 
   async query(filters: Filter | Filter[]): Promise<NostrEvent[]> {

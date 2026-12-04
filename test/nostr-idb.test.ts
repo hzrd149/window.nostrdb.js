@@ -50,13 +50,17 @@ test("passes filters through to count, query, and subscribe", async () => {
   expect(subscribe).toHaveBeenCalledWith(filters);
 });
 
-test("exposes only the recognized search capability", async () => {
+test("exposes sync capabilities alongside recognized upstream features", async () => {
   const supports = spyOn(NostrIDB.prototype, "supports")
     .mockResolvedValueOnce(["search", "other"])
     .mockResolvedValueOnce(["other"]);
   const backend = new NostrIDBWrapper();
 
-  expect(await backend.supports()).toEqual(["search"]);
-  expect(await backend.supports()).toEqual([]);
+  expect(await backend.supports()).toEqual([
+    "search",
+    "sync-pairs",
+    "reconcile",
+  ]);
+  expect(await backend.supports()).toEqual(["sync-pairs", "reconcile"]);
   expect(supports).toHaveBeenCalledTimes(2);
 });

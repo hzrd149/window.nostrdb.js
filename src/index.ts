@@ -6,6 +6,7 @@ export type {
   IWindowNostrDB,
   IWindowNostrDBPolyfill,
   NostrDBConfig,
+  SyncDifference,
 } from "./interface.js";
 
 const defaultConfig: NostrDBConfig = {

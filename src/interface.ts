@@ -1,4 +1,11 @@
-import type { Filter, NostrEvent } from "nostr-idb";
+import type { Filter, NostrEvent, SyncPair } from "nostr-idb";
+
+export interface SyncDifference {
+  /** IDs present only in the local database. */
+  have: string[];
+  /** IDs present only on the remote relay. */
+  need: string[];
+}
 
 export type NostrDBConfig = {
   /** Array of local relay URLs to connect to in parallel */
@@ -26,6 +33,16 @@ export interface IWindowNostrDB {
   /** Check if the database backend supports optional features */
   supports(): Promise<string[]>;
 
+  /** Optional IndexedDB inventory extension; check supports() for "sync-pairs". */
+  getSyncPairs?(filters: Filter | Filter[]): Promise<SyncPair[]>;
+
+  /** Compare the selected local database with a remote NIP-77 relay. */
+  reconcile?(
+    url: string,
+    filter: Filter,
+    signal?: AbortSignal,
+  ): Promise<SyncDifference>;
+
   /** Get events by filters */
   query(filters: Filter | Filter[]): Promise<NostrEvent[]>;
 
@@ -34,6 +51,12 @@ export interface IWindowNostrDB {
 }
 
 export interface IWindowNostrDBPolyfill extends IWindowNostrDB {
+  getSyncPairs(filters: Filter | Filter[]): Promise<SyncPair[]>;
+  reconcile(
+    url: string,
+    filter: Filter,
+    signal?: AbortSignal,
+  ): Promise<SyncDifference>;
   /** Update backend routing configuration at runtime */
   configure(config: Partial<NostrDBConfig>): void;
 }
@@ -41,6 +64,7 @@ export interface IWindowNostrDBPolyfill extends IWindowNostrDB {
 declare global {
   interface Window {
     nostrdbConfig?: Partial<NostrDBConfig>;
-    nostrdb: IWindowNostrDBPolyfill;
+    nostrdb: IWindowNostrDB &
+      Partial<Pick<IWindowNostrDBPolyfill, "configure">>;
   }
 }

@@ -65,10 +65,22 @@ test("keeps the supplied configuration and makes no network requests at import",
 });
 
 test("preserves an existing window.nostrdb", async () => {
-  const existing = new RoutingBackend({ localRelays: [] });
+  const { add, event, replaceable, count, query, subscribe } =
+    RoutingBackend.prototype;
+  const existing = {
+    add,
+    event,
+    replaceable,
+    count,
+    query,
+    subscribe,
+    supports: async () => [],
+  };
   setWindow({ nostrdb: existing });
 
   await importEntry("existing");
 
   expect(window.nostrdb).toBe(existing);
+  expect(window.nostrdb.reconcile).toBeUndefined();
+  expect(window.nostrdb.getSyncPairs).toBeUndefined();
 });

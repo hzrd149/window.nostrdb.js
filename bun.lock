@@ -6,7 +6,7 @@
       "name": "window.nostrdb.js",
       "dependencies": {
         "applesauce-relay": "^7.2.0",
-        "nostr-idb": "^6.0.1",
+        "nostr-idb": "^6.1.0",
         "rxjs": "^7.8.2",
       },
       "devDependencies": {
@@ -87,7 +87,7 @@
 
     "nanoid": ["nanoid@6.0.2", "", { "bin": { "nanoid": "bin/nanoid.js" } }, "sha512-hIvVOb9Qr1p/9CNNLOe0OlWvgx/ziTsVwKN/GDSsuArN2K0wDiafP3s0SWmsm7o2BdnyS8Z9Z64NFBUbn6ziBg=="],
 
-    "nostr-idb": ["nostr-idb@6.0.1", "", { "dependencies": { "idb": "^8.0.4" } }, "sha512-YtCCitD+Lvf1cCNl3BjB4kCJnsjcvi6Fz3kmqNbAhuu2Npg/qRdyaqOOeDL7ifmo50WzOeCNx6Ri9TAY3QMzKQ=="],
+    "nostr-idb": ["nostr-idb@6.1.0", "", { "dependencies": { "idb": "^8.0.4" } }, "sha512-qffqZJwMSJlUuaAMp7bSAleHUIPhEpzqIHF7lYqmaVu35xIKLyn8VP/kTzD97pkpD2RYCQ60zu7YcYeXt+PhYQ=="],
 
     "nostr-tools": ["nostr-tools@2.26.1", "", { "dependencies": { "@noble/ciphers": "2.1.1", "@noble/curves": "2.0.1", "@noble/hashes": "2.0.1", "@scure/base": "2.0.0", "@scure/bip32": "2.0.1", "@scure/bip39": "2.0.1" }, "peerDependencies": { "nostr-wasm": "0.1.0", "typescript": ">=5.0.0" }, "optionalPeers": ["nostr-wasm", "typescript"] }, "sha512-PMsQ80lMeLhb9t6GiCWG0YkwaOy0GiLZI7Ag1BalG0SqU9g/sqxwvBrnZZpnCEVK7WDcc6rVYV5GmPDeg+g8yA=="],
 

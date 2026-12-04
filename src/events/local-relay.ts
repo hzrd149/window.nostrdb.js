@@ -3,6 +3,7 @@ import type { Filter, NostrEvent } from "nostr-idb";
 import { catchError, EMPTY, lastValueFrom, toArray } from "rxjs";
 import type { IWindowNostrDB } from "../interface.js";
 import { RelayLookups } from "./relay-lookups.js";
+import { compareRelays } from "./reconciliation.js";
 
 const LOOKUP_TIMEOUT_MS = 10_000;
 // Disable early completion after the first EOSE; the pool still settles each relay.
@@ -30,9 +31,8 @@ export class LocalRelay implements IWindowNostrDB {
     return filters.some((filter) => "search" in filter && filter.search);
   }
 
-  /** Get relay URLs that support NIP-50 search */
   private async getSearchSupportingRelayUrls(): Promise<string[]> {
-    const searchRelayUrls: string[] = [];
+    const supportedUrls: string[] = [];
 
     for (const url of this.urls) {
       try {
@@ -46,14 +46,14 @@ export class LocalRelay implements IWindowNostrDB {
           }
         }
         if (info?.supported_nips?.includes(50)) {
-          searchRelayUrls.push(url);
+          supportedUrls.push(url);
         }
       } catch {
         // Ignore relays that fail to provide info
       }
     }
 
-    return searchRelayUrls;
+    return supportedUrls;
   }
 
   /** Add an event to all relays in parallel */
@@ -184,6 +184,24 @@ export class LocalRelay implements IWindowNostrDB {
       supportedFeatures.push("search");
     }
 
+    if (
+      this.urls.length &&
+      this.urls.every((url) =>
+        this.relayInfoCache.get(url)?.supported_nips.includes(77),
+      )
+    )
+      supportedFeatures.push("reconcile");
     return supportedFeatures;
+  }
+
+  async reconcile(url: string, filter: Filter, signal?: AbortSignal) {
+    if (
+      filter.search &&
+      (await this.getSearchSupportingRelayUrls()).length !== this.urls.length
+    )
+      throw new Error(
+        "Search reconciliation requires NIP-50 on every local relay",
+      );
+    return compareRelays(this.pool, this.urls, url, filter, signal);
   }
 }
