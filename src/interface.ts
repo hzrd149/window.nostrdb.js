@@ -1,5 +1,4 @@
-import type { NostrEvent } from "applesauce-core/helpers/event";
-import type { Filter } from "applesauce-core/helpers/filter";
+import type { Filter, NostrEvent } from "nostr-idb";
 
 export type NostrDBConfig = {
   /** Array of local relay URLs to connect to in parallel */

@@ -1,37 +1,28 @@
-import {
-  createAddressLoader,
-  createEventLoader,
-  type AddressPointerLoader,
-  type EventPointerLoader,
-} from "applesauce-loaders/loaders";
 import { onlyEvents, RelayPool } from "applesauce-relay";
+import type { Filter, NostrEvent } from "nostr-idb";
 import {
-  type NostrEvent,
-  insertEventIntoDescendingList,
-} from "applesauce-core/helpers/event";
-import type { Filter } from "applesauce-core/helpers/filter";
-import { firstValueFrom, lastValueFrom, scan } from "rxjs";
+  catchError,
+  EMPTY,
+  filter,
+  firstValueFrom,
+  lastValueFrom,
+  reduce,
+  toArray,
+} from "rxjs";
 import type { IWindowNostrDB } from "../interface.js";
+
+const LOOKUP_TIMEOUT_MS = 10_000;
+// Disable early completion after the first EOSE; the pool still settles each relay.
+const waitForRelays = () => EMPTY;
 
 export class LocalRelay implements IWindowNostrDB {
   private pool: RelayPool;
   private urls: string[];
-  private eventLoader: EventPointerLoader;
-  private addressLoader: AddressPointerLoader;
   private relayInfoCache: Map<string, { supported_nips: number[] }> = new Map();
 
   constructor(urls: string[]) {
     this.pool = new RelayPool();
     this.urls = urls;
-
-    this.eventLoader = createEventLoader(this.pool, {
-      extraRelays: urls,
-      bufferTime: 500,
-    });
-    this.addressLoader = createAddressLoader(this.pool, {
-      extraRelays: urls,
-      bufferTime: 500,
-    });
   }
 
   /** Check if filters contain search queries */
@@ -74,9 +65,19 @@ export class LocalRelay implements IWindowNostrDB {
 
   /** Get a single event by its ID */
   async event(id: string): Promise<NostrEvent | undefined> {
-    return await lastValueFrom(this.eventLoader({ id, relays: this.urls }), {
-      defaultValue: undefined,
-    });
+    return firstValueFrom(
+      this.pool
+        .request(
+          this.urls,
+          { ids: [id], limit: 1 },
+          { timeout: LOOKUP_TIMEOUT_MS, complete: waitForRelays },
+        )
+        .pipe(
+          filter((event) => event.id === id),
+          catchError(() => EMPTY),
+        ),
+      { defaultValue: undefined },
+    );
   }
 
   /** Get the latest replaceable event for a given kind, author, and optional identifier */
@@ -85,14 +86,39 @@ export class LocalRelay implements IWindowNostrDB {
     pubkey: string,
     identifier?: string,
   ): Promise<NostrEvent | undefined> {
-    return await firstValueFrom(
-      this.addressLoader({
-        kind,
-        pubkey: pubkey,
-        identifier,
-        relays: this.urls,
-      }),
-      { defaultValue: undefined },
+    const addressable = kind >= 30_000 && kind < 40_000;
+    const replaceable =
+      kind === 0 || kind === 3 || (kind >= 10_000 && kind < 20_000);
+    if (!replaceable && (!addressable || identifier === undefined)) return;
+
+    const request: Filter = { kinds: [kind], authors: [pubkey], limit: 1 };
+    if (addressable && identifier !== undefined) request["#d"] = [identifier];
+
+    return lastValueFrom(
+      this.pool
+        .request(this.urls, request, {
+          timeout: LOOKUP_TIMEOUT_MS,
+          complete: waitForRelays,
+        })
+        .pipe(
+          filter((event) => {
+            if (event.kind !== kind || event.pubkey !== pubkey) return false;
+            if (!addressable) return true;
+            const d = event.tags.find(([name]) => name === "d")?.[1] ?? "";
+            return d === identifier;
+          }),
+          catchError(() => EMPTY),
+          reduce((latest: NostrEvent | undefined, event: NostrEvent) => {
+            if (
+              !latest ||
+              event.created_at > latest.created_at ||
+              (event.created_at === latest.created_at && event.id < latest.id)
+            ) {
+              return event;
+            }
+            return latest;
+          }, undefined),
+        ),
     );
   }
 
@@ -130,18 +156,16 @@ export class LocalRelay implements IWindowNostrDB {
 
     if (targetRelays.length === 0) return [];
 
-    return await lastValueFrom(
+    const events = await lastValueFrom(
       this.pool
-        .request(targetRelays, filtersArray)
+        .request(targetRelays, filtersArray, { complete: waitForRelays })
         .pipe(
-          scan(
-            (acc: NostrEvent[], event: NostrEvent) =>
-              insertEventIntoDescendingList(acc, event),
-            [] as NostrEvent[],
-          ),
+          catchError(() => EMPTY),
+          toArray(),
         ),
-      { defaultValue: [] as NostrEvent[] },
     );
+    // Keep the last arrival first when timestamps are equal.
+    return events.reverse().sort((a, b) => b.created_at - a.created_at);
   }
 
   /** Subscribe to events from all relays in parallel */

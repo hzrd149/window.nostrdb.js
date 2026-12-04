@@ -1,13 +1,15 @@
-import { NostrIDB as NostrIDBBackend } from "nostr-idb";
-import type { NostrEvent } from "applesauce-core/helpers/event";
-import type { Filter } from "applesauce-core/helpers/filter";
+import {
+  NostrIDB as NostrIDBBackend,
+  type Filter,
+  type NostrEvent,
+} from "nostr-idb";
 import type { IWindowNostrDB } from "../interface.js";
 
 /**
  * Wrapper for NostrIDB that implements the IWindowNostrDB interface
  */
 export class NostrIDBWrapper implements IWindowNostrDB {
-  private backend: NostrIDBBackend;
+  private backend: NostrIDBBackend<NostrEvent>;
 
   constructor() {
     this.backend = new NostrIDBBackend();
